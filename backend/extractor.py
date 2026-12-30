@@ -1,0 +1,137 @@
+"""Extractor interface with GeminiExtractor (Interactions API, store=False) and FakeExtractor."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Protocol
+
+from pydantic import ValidationError
+
+from backend.models import ExtractionDraft, Message
+from backend.prompts import EXTRACTOR_SYSTEM_PROMPT
+
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+EXTRACTION_TIMEOUT_SECONDS = 30.0
+
+
+class ExtractionError(Exception):
+    """Base error raised without echoing client text or model responses."""
+
+
+class ExtractionTimeoutError(ExtractionError):
+    """Raised when the model call times out."""
+
+
+class ExtractionQuotaError(ExtractionError):
+    """Raised on upstream rate-limit or quota exhaustion."""
+
+
+class ExtractionSchemaError(ExtractionError):
+    """Raised when the model output fails schema validation after retry."""
+
+
+class Extractor(Protocol):
+    def extract(self, messages: list[Message]) -> ExtractionDraft: ...
+
+
+class FakeExtractor:
+    """Offline test extractor requiring no API key or network."""
+
+    def __init__(
+        self,
+        draft: ExtractionDraft | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._draft = draft
+        self._error = error
+        self.received_messages: list[list[Message]] = []
+
+    def extract(self, messages: list[Message]) -> ExtractionDraft:
+        self.received_messages.append(list(messages))
+        if self._error is not None:
+            raise self._error
+        if self._draft is None:
+            raise ExtractionError("FakeExtractor has no draft configured.")
+        return self._draft
+
+
+def _build_client_payload(messages: list[Message]) -> str:
+    """Serialise only client messages as a separate JSON data payload."""
+    data = {
+        "messages": [
+            {"message_id": m.id, "kind": m.kind, "text": m.text}
+            for m in messages
+            if m.from_ == "client"
+        ]
+    }
+    return json.dumps(data, ensure_ascii=False)
+
+
+class GeminiExtractor:
+    """Calls Gemini Interactions API with store=False and structured Pydantic output."""
+
+    def __init__(
+        self,
+        model: str | None = None,
+        client: object | None = None,
+        timeout_seconds: float = EXTRACTION_TIMEOUT_SECONDS,
+    ) -> None:
+        self.model = model or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+
+    def _get_client(self):
+        if self._client is None:
+            from google import genai
+
+            self._client = genai.Client()
+        return self._client
+
+    def _call_once(self, payload_json: str) -> str:
+        import httpx2
+
+        client = self._get_client()
+        response_format = {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": ExtractionDraft.model_json_schema(),
+        }
+        try:
+            interaction = client.interactions.create(
+                model=self.model,
+                system_instruction=EXTRACTOR_SYSTEM_PROMPT,
+                input=payload_json,
+                response_format=response_format,
+                store=False,
+                timeout=self.timeout_seconds,
+            )
+        except httpx2.TimeoutException as exc:
+            raise ExtractionTimeoutError("Extraction request timed out.") from exc
+        except TimeoutError as exc:
+            raise ExtractionTimeoutError("Extraction request timed out.") from exc
+        except Exception as exc:
+            status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+            if status_code == 429 or "RESOURCE_EXHAUSTED" in exc.__class__.__name__.upper():
+                raise ExtractionQuotaError("Model quota reached.") from exc
+            raise ExtractionError("Upstream extraction failed.") from exc
+
+        text = getattr(interaction, "output_text", None)
+        if not isinstance(text, str) or not text.strip():
+            raise ExtractionSchemaError("Model returned empty structured output.")
+        return text
+
+    def extract(self, messages: list[Message]) -> ExtractionDraft:
+        payload_json = _build_client_payload(messages)
+        last_error: Exception | None = None
+
+        # Retry once on schema validation failure (§6). Never return partial output.
+        for _attempt in range(2):
+            raw_text = self._call_once(payload_json)
+            try:
+                return ExtractionDraft.model_validate_json(raw_text)
+            except (ValidationError, ExtractionSchemaError, ValueError) as exc:
+                last_error = exc
+                continue
+
+        raise ExtractionSchemaError("Model output failed schema validation.") from last_error
