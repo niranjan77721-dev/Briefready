@@ -139,3 +139,31 @@ def test_extract_unsupported_and_error_codes(caplog) -> None:
         json={"messages": [{"id": "m1", "kind": "request", "from": "client", "text": "Need a site."}]},
     )
     assert r_q.status_code == 429
+
+
+def test_health_endpoint_paid_tier(monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_TIER", "paid")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    client = TestClient(create_app(extractor=FakeExtractor(_sample_draft())))
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.json() == {
+        "status": "ok",
+        "tier": "paid",
+        "model": "gemini-3.5-flash-lite",
+    }
+
+
+def test_extract_rejects_raw_body_over_100kb() -> None:
+    client = TestClient(create_app(extractor=FakeExtractor(_sample_draft())))
+    # Small message text (<20,000 chars), padded JSON body (>100,000 bytes).
+    padding = " " * 100_100
+    raw = f'{{"messages":[{{"id":"m1","kind":"request","from":"client","text":"hi"}}]{padding}}}'
+    res = client.post(
+        "/api/extract",
+        content=raw.encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert res.status_code == 413
+    assert res.json()["error"]["code"] == "payload_too_large"
+
