@@ -136,13 +136,13 @@ class GeminiExtractor:
         deadline = time.monotonic() + self.timeout_seconds
         last_error: Exception | None = None
 
-        # Retry once on schema validation failure (§6) within one shared deadline.
+        # Retry once on empty output or schema validation failure (§6) within one shared deadline.
         for _attempt in range(2):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ExtractionTimeoutError("Extraction request timed out.") from last_error
-            raw_text = self._call_once(payload_json, timeout=remaining)
             try:
+                raw_text = self._call_once(payload_json, timeout=remaining)
                 return ExtractionDraft.model_validate_json(raw_text)
             except (ValidationError, ExtractionSchemaError, ValueError) as exc:
                 last_error = exc

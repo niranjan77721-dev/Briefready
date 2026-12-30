@@ -175,3 +175,47 @@ def test_interactions_transport_makes_exactly_one_request(
         ext.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
 
     assert len(http_calls) == 1
+
+
+def test_gemini_extractor_retries_once_on_empty_output_within_deadline(monkeypatch) -> None:
+    now = [100.0]
+
+    def fake_monotonic() -> float:
+        return now[0]
+
+    monkeypatch.setattr("backend.extractor.time.monotonic", fake_monotonic)
+
+    class _EmptyThenOk:
+        def __init__(self, advances, outputs):
+            self.advances = list(advances)
+            self.outputs = list(outputs)
+            self.timeouts: list[float] = []
+
+        def create(self, **kwargs):
+            self.timeouts.append(kwargs["timeout"])
+            now[0] += self.advances.pop(0)
+            return SimpleNamespace(output_text=self.outputs.pop(0))
+
+    # Case 1: empty string taking 8s -> retries once with remaining 22s and succeeds.
+    rec_ok = _EmptyThenOk([8.0, 2.0], ["", _valid_draft_json()])
+    ext_ok = GeminiExtractor(client=SimpleNamespace(interactions=rec_ok), timeout_seconds=30.0)
+    draft = ext_ok.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+    assert draft.is_web_or_app_request is True
+    assert rec_ok.timeouts == [pytest.approx(30.0), pytest.approx(22.0)]
+
+    # Case 2: whitespace then None -> raises ExtractionSchemaError after 2 attempts.
+    now[0] = 200.0
+    rec_fail = _EmptyThenOk([1.0, 1.0], ["   ", None])
+    ext_fail = GeminiExtractor(client=SimpleNamespace(interactions=rec_fail), timeout_seconds=30.0)
+    with pytest.raises(ExtractionSchemaError):
+        ext_fail.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+    assert len(rec_fail.timeouts) == 2
+
+    # Case 3: empty output consuming full deadline -> NO second attempt.
+    now[0] = 300.0
+    rec_timeout = _EmptyThenOk([30.5], [""])
+    ext_timeout = GeminiExtractor(client=SimpleNamespace(interactions=rec_timeout), timeout_seconds=30.0)
+    with pytest.raises(ExtractionTimeoutError):
+        ext_timeout.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+    assert len(rec_timeout.timeouts) == 1
+

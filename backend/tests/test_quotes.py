@@ -177,6 +177,36 @@ def test_verify_quote_table(
         ("a search bar on top", "search bar", False),
         ("No login required. Add a search bar.", "search bar", False),
         ("Need booking website, without online payment.", "online payment", True),
+        # Newly required negation cues (without/with apostrophe)
+        ("we dont need payments", "payments", True),
+        ("it doesnt take payments", "payments", True),
+        ("we didnt ask for payments", "payments", True),
+        ("we wont use payments", "payments", True),
+        ("users cant make payments", "payments", True),
+        ("online payment isnt required", "online payment", True),
+        ("online payments arent required", "online payments", True),
+        ("it shouldn't have payments", "payments", True),
+        ("it shouldnt have payments", "payments", True),
+        ("we needn't add payments", "payments", True),
+        ("we neednt add payments", "payments", True),
+        ("clients wouldn't use payments", "payments", True),
+        ("clients wouldnt use payments", "payments", True),
+        # Whole-clause scan beyond 40 characters before and after quote
+        (
+            "We do not plan to build extra customer modules, dashboards, or payments",
+            "payments",
+            True,
+        ),
+        (
+            "Online payment processing with cards, wallets, and bank transfers is not needed",
+            "Online payment",
+            True,
+        ),
+        (
+            "We do not want login screens or user profiles at all. Add a search bar.",
+            "search bar",
+            False,
+        ),
     ],
 )
 def test_has_negation_context(text: str, quote: str, expected: bool) -> None:

@@ -9,7 +9,6 @@ from backend.models import Evidence, Message
 
 MIN_QUOTE_LEN = 3
 MAX_QUOTE_LEN = 300
-NEGATION_WINDOW_CHARS = 40
 
 _CURLY_SINGLE = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'"})
 _CURLY_DOUBLE = str.maketrans({"\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"'})
@@ -74,8 +73,9 @@ _CLAUSE_BREAK_RE = re.compile(r"[.!?;:\n]|\b(?:but|however|although)\b", re.IGNO
 # Explicit English negation cues matched on word boundaries (straight apostrophes after norm).
 _NEGATION_CUE_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:"
-    r"don't|do\s+not|doesn't|does\s+not|didn't|did\s+not|"
-    r"won't|will\s+not|can't|cannot|isn't|is\s+not|aren't|are\s+not|"
+    r"don'?t|do\s+not|doesn'?t|does\s+not|didn'?t|did\s+not|"
+    r"won'?t|will\s+not|can'?t|cannot|isn'?t|is\s+not|aren'?t|are\s+not|"
+    r"shouldn'?t|needn'?t|wouldn'?t|"
     r"no\s+need\s+for|not\s+needed|no\s+longer|"
     r"no|not|never|without|skip|exclude|excluding|avoid|none"
     r")(?![A-Za-z0-9])",
@@ -245,7 +245,7 @@ def _straighten_for_cue_match(text: str) -> str:
 
 def has_negation_context(evidence: Evidence, messages: list[Message]) -> bool:
     """Return True if an explicit English negation cue appears inside, before, or
-    after the quote within the same clause (up to 40 chars each side).
+    after the quote within the same clause (scanning the whole clause).
     """
     msg = next((m for m in messages if m.id == evidence.message_id), None)
     if msg is None:
@@ -260,15 +260,15 @@ def has_negation_context(evidence: Evidence, messages: list[Message]) -> bool:
     if _NEGATION_CUE_RE.search(inside):
         return True
 
-    # 2. Immediately before the quote in the same clause
-    before_raw = src[max(0, start_py - NEGATION_WINDOW_CHARS) : start_py]
+    # 2. Whole clause before the quote
+    before_raw = src[:start_py]
     before_breaks = list(_CLAUSE_BREAK_RE.finditer(before_raw))
     before_clause = before_raw[before_breaks[-1].end() :] if before_breaks else before_raw
     if _NEGATION_CUE_RE.search(_straighten_for_cue_match(before_clause)):
         return True
 
-    # 3. Immediately after the quote in the same clause
-    after_raw = src[end_py : min(len(src), end_py + NEGATION_WINDOW_CHARS)]
+    # 3. Whole clause after the quote
+    after_raw = src[end_py:]
     after_break = _CLAUSE_BREAK_RE.search(after_raw)
     after_clause = after_raw[: after_break.start()] if after_break else after_raw
     if _NEGATION_CUE_RE.search(_straighten_for_cue_match(after_clause)):

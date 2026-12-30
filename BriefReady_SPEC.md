@@ -344,5 +344,9 @@ These decisions override earlier text where they differ.
     - `"opens"` is `stated` when the client says what it shows, even if finer details are not given.
     - Words like `"simple"` belong in `vague_terms` only. Fill `visual_style` only when the client talks about how it should look.
 
+13. **Negation cues and whole-clause scanning**
+    - Negation cues also include `dont`, `doesnt`, `didnt`, `wont`, `cant`, `isnt`, `arent`, `shouldn't`, `shouldnt`, `needn't`, `neednt`, `wouldn't`, `wouldnt`.
+    - `has_negation_context` scans the **whole clause** before and after the quote (not a 40-character window), stopping at clause separators (`.`, `!`, `?`, `;`, `:`, `\n`, `but`, `however`, `although`).
+
 
 
