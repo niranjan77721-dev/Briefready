@@ -329,4 +329,11 @@ These decisions override earlier text where they differ.
    - In Sample B after-reply fixture, the `exists` quote for both `Feed` and `Library` is `"Put Feed and Library at the bottom."`. Questions must not suggest an answer or a new feature.
    - Test that Sample B keeps the same IDs after the reply and that untouched items are identical.
 
+10. **Quote uniqueness, negation, and exclusions**
+    - **Unique match only:** Never fall back to the first match when a phrase repeats. Accept a quote only if it appears **exactly once** in the cited client message; if it appears more than once, reject it to `unverified`. If it appears zero times in the cited message, search other client messages and accept only if total matches equal `1`. Never search `from: "other"` messages.
+    - **Non-exclusion negation safeguard:** For any non-exclusion claim (`elements`, `opens`, `homeScreen`, `slots`, `otherRequirements`, `vagueTerms`, `unnamedButtons`), if an explicit English negation cue appears **inside, before, or after** the quote within the same clause, downgrade `stated` to `unclear` and ask the client to clarify. Never show it as `confirmed`.
+    - **Exclusions rule:** An exclusion may be `confirmed` **only** if its quote contains a negation cue, or the same clause around it (before or after) does. Otherwise mark it `unclear` and ask the client to confirm.
+    - **`minimatch` advisory:** Keep `minimatch@11.0.13` pinned (lint-time devDependency only, not in built app); revisit on 8 Jan 2027.
+
+
 
