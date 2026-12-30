@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "m1",
+      "kind": "request",
+      "from": "client",
+      "text": "I want a simple app with a search bar on top that shows search results, and some buttons at the bottom for other things."
+    },
+    {
+      "id": "m2",
+      "kind": "reply",
+      "from": "client",
+      "text": "Put Feed and Library at the bottom. Feed shows a list of new posts. Not sure yet what goes in Library."
+    }
+  ],
+  "elements": [
+    {
+      "id": "el-search",
+      "label": "Search",
+      "area": "top",
+      "exists": {
+        "id": "el-search-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "a search bar on top",
+        "evidence": {
+          "messageId": "m1",
+          "start": 25,
+          "end": 44,
+          "quote": "a search bar on top"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-search-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "shows search results",
+        "evidence": {
+          "messageId": "m1",
+          "start": 50,
+          "end": 70,
+          "quote": "shows search results"
+        },
+        "question": "",
+        "changed": false,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-feed",
+      "label": "Feed",
+      "area": "nav",
+      "exists": {
+        "id": "el-feed-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Put Feed and Library at the bottom.",
+        "evidence": {
+          "messageId": "m2",
+          "start": 0,
+          "end": 35,
+          "quote": "Put Feed and Library at the bottom."
+        },
+        "question": "",
+        "changed": true,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-feed-opens",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Feed shows a list of new posts.",
+        "evidence": {
+          "messageId": "m2",
+          "start": 36,
+          "end": 67,
+          "quote": "Feed shows a list of new posts."
+        },
+        "question": "",
+        "changed": true,
+        "conflict": null
+      }
+    },
+    {
+      "id": "el-library",
+      "label": "Library",
+      "area": "nav",
+      "exists": {
+        "id": "el-library-exists",
+        "certainty": "confirmed",
+        "origin": "client",
+        "text": "Put Feed and Library at the bottom.",
+        "evidence": {
+          "messageId": "m2",
+          "start": 0,
+          "end": 35,
+          "quote": "Put Feed and Library at the bottom."
+        },
+        "question": "",
+        "changed": true,
+        "conflict": null
+      },
+      "opens": {
+        "id": "el-library-opens",
+        "certainty": "unclear",
+        "origin": "client",
+        "text": "Not sure yet what goes in Library.",
+        "evidence": {
+          "messageId": "m2",
+          "start": 68,
+          "end": 102,
+          "quote": "Not sure yet what goes in Library."
+        },
+        "question": "What should Library show?",
+        "changed": true,
+        "conflict": null
+      }
+    }
+  ],
+  "unnamedButtons": {
+    "id": "unnamed-buttons",
+    "certainty": "unclear",
+    "origin": "client",
+    "text": "some buttons at the bottom for other things",
+    "evidence": {
+      "messageId": "m1",
+      "start": 76,
+      "end": 119,
+      "quote": "some buttons at the bottom for other things"
+    },
+    "question": "Which buttons should be at the bottom?",
+    "changed": false,
+    "conflict": null
+  },
+  "homeScreen": {
+    "id": "home-screen",
+    "certainty": "missing",
+    "origin": "none",
+    "text": null,
+    "evidence": null,
+    "question": "What should the main screen show when the app opens?",
+    "changed": false,
+    "conflict": null
+  },
+  "slots": {
+    "pageCount": {
+      "id": "slot-page-count",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "How many screens should this app have?",
+      "changed": false,
+      "conflict": null
+    },
+    "visualStyle": {
+      "id": "slot-visual-style",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "What visual style should the app use?",
+      "changed": false,
+      "conflict": null
+    },
+    "contentOwnership": {
+      "id": "slot-content-ownership",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "Who will provide the text and images for the app?",
+      "changed": false,
+      "conflict": null
+    },
+    "deadline": {
+      "id": "slot-deadline",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "When do you need this finished?",
+      "changed": false,
+      "conflict": null
+    },
+    "definitionOfDone": {
+      "id": "slot-definition-of-done",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "How will we know when the project is finished?",
+      "changed": false,
+      "conflict": null
+    }
+  },
+  "vagueTerms": [
+    {
+      "label": "simple",
+      "id": "vague-simple",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "simple",
+      "evidence": {
+        "messageId": "m1",
+        "start": 9,
+        "end": 15,
+        "quote": "simple"
+      },
+      "question": "What does \"simple\" mean for this app?",
+      "changed": false,
+      "conflict": null
+    }
+  ],
+  "otherRequirements": [],
+  "exclusions": [],
+  "unverified": []
+}

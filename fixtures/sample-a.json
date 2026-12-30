@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "messages": [
+    {
+      "id": "m1",
+      "kind": "request",
+      "from": "client",
+      "text": "Need a modern booking website for my salon ASAP."
+    }
+  ],
+  "elements": [],
+  "unnamedButtons": {
+    "id": "unnamed-buttons",
+    "certainty": "missing",
+    "origin": "none",
+    "text": null,
+    "evidence": null,
+    "question": "Which buttons or navigation items should appear?",
+    "changed": false,
+    "conflict": null
+  },
+  "homeScreen": {
+    "id": "home-screen",
+    "certainty": "missing",
+    "origin": "none",
+    "text": null,
+    "evidence": null,
+    "question": "What should visitors see on the home screen?",
+    "changed": false,
+    "conflict": null
+  },
+  "slots": {
+    "pageCount": {
+      "id": "slot-page-count",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "How many pages or screens should this include?",
+      "changed": false,
+      "conflict": null
+    },
+    "visualStyle": {
+      "id": "slot-visual-style",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "modern",
+      "evidence": {
+        "messageId": "m1",
+        "start": 7,
+        "end": 13,
+        "quote": "modern"
+      },
+      "question": "What do you mean by \"modern\" for the visual style?",
+      "changed": false,
+      "conflict": null
+    },
+    "contentOwnership": {
+      "id": "slot-content-ownership",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "Who will provide the text and images for the site?",
+      "changed": false,
+      "conflict": null
+    },
+    "deadline": {
+      "id": "slot-deadline",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "ASAP",
+      "evidence": {
+        "messageId": "m1",
+        "start": 43,
+        "end": 47,
+        "quote": "ASAP"
+      },
+      "question": "What specific date or timeframe do you mean by \"ASAP\"?",
+      "changed": false,
+      "conflict": null
+    },
+    "definitionOfDone": {
+      "id": "slot-definition-of-done",
+      "certainty": "missing",
+      "origin": "none",
+      "text": null,
+      "evidence": null,
+      "question": "How will we know when the project is finished?",
+      "changed": false,
+      "conflict": null
+    }
+  },
+  "vagueTerms": [
+    {
+      "label": "modern",
+      "id": "vague-modern",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "modern",
+      "evidence": {
+        "messageId": "m1",
+        "start": 7,
+        "end": 13,
+        "quote": "modern"
+      },
+      "question": "What do you mean by \"modern\" for the visual style?",
+      "changed": false,
+      "conflict": null
+    },
+    {
+      "label": "ASAP",
+      "id": "vague-asap",
+      "certainty": "unclear",
+      "origin": "client",
+      "text": "ASAP",
+      "evidence": {
+        "messageId": "m1",
+        "start": 43,
+        "end": 47,
+        "quote": "ASAP"
+      },
+      "question": "What specific date or timeframe do you mean by \"ASAP\"?",
+      "changed": false,
+      "conflict": null
+    }
+  ],
+  "otherRequirements": [
+    {
+      "label": "Booking website",
+      "id": "req-booking-website",
+      "certainty": "confirmed",
+      "origin": "client",
+      "text": "booking website for my salon",
+      "evidence": {
+        "messageId": "m1",
+        "start": 14,
+        "end": 42,
+        "quote": "booking website for my salon"
+      },
+      "question": "",
+      "changed": false,
+      "conflict": null
+    }
+  ],
+  "exclusions": [],
+  "unverified": []
+}
