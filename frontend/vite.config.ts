@@ -10,6 +10,9 @@ export default defineConfig({
       // Allow importing shared fixtures from ../fixtures
       allow: [path.resolve(import.meta.dirname, "..")],
     },
+    proxy: {
+      "/api": "http://127.0.0.1:8000",
+    },
   },
   test: {
     environment: "jsdom",

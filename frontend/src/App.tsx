@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import sampleAJson from "../../fixtures/sample-a.json";
 import sampleBBeforeJson from "../../fixtures/sample-b-before.json";
 import sampleBAfterJson from "../../fixtures/sample-b-after.json";
+import { IntakePanel } from "./components/IntakePanel";
 import { OriginalMessages } from "./components/OriginalMessages";
 import { ProjectDetails } from "./components/ProjectDetails";
 import { SkeletonPanel, type SelectedControl } from "./components/SkeletonPanel";
+import { UnverifiedTray } from "./components/UnverifiedTray";
+import { checkHealth } from "./lib/api";
 import { countStatuses, formatStatusCounts } from "./lib/stateUtils";
-import type { Evidence, ProjectState } from "./types/state";
+import type { Evidence, Item, ProjectState, UnverifiedItem } from "./types/state";
 
 type SampleKey = "a" | "b-before" | "b-after";
 
@@ -16,8 +19,110 @@ const SAMPLE_STATES: Record<SampleKey, ProjectState> = {
   "b-after": sampleBAfterJson as ProjectState,
 };
 
-export function App({ initialSample = "b-before" }: { initialSample?: SampleKey }) {
-  const [sampleKey, setSampleKey] = useState<SampleKey>(initialSample);
+function addUnverifiedAsUserMarked(
+  prev: ProjectState,
+  entry: UnverifiedItem,
+): ProjectState {
+  const remaining = prev.unverified.filter((u) => u.id !== entry.id);
+  const userUnclearItem = (id: string): Item => ({
+    id,
+    certainty: "unclear",
+    origin: "user",
+    text: entry.label,
+    evidence: null,
+    question: entry.question,
+    changed: false,
+    conflict: null,
+  });
+
+  if (entry.target === "element") {
+    const newId = `el-user-${entry.id}`;
+    return {
+      ...prev,
+      unverified: remaining,
+      elements: [
+        ...prev.elements,
+        {
+          id: newId,
+          label: entry.label,
+          area: entry.area ?? "nav",
+          exists: userUnclearItem(`${newId}-exists`),
+          opens: {
+            id: `${newId}-opens`,
+            certainty: "missing",
+            origin: "none",
+            text: null,
+            evidence: null,
+            question: `What should ${entry.label} show?`,
+            changed: false,
+            conflict: null,
+          },
+        },
+      ],
+    };
+  }
+
+  if (entry.target === "screen" && entry.targetId) {
+    return {
+      ...prev,
+      unverified: remaining,
+      elements: prev.elements.map((el) =>
+        el.id === entry.targetId
+          ? { ...el, opens: userUnclearItem(el.opens.id) }
+          : el,
+      ),
+    };
+  }
+
+  if (entry.target === "slot" && entry.targetId) {
+    if (entry.targetId === "unnamed-buttons") {
+      return {
+        ...prev,
+        unverified: remaining,
+        unnamedButtons: userUnclearItem("unnamed-buttons"),
+      };
+    }
+    const slotKey = (
+      Object.keys(prev.slots) as Array<keyof ProjectState["slots"]>
+    ).find((k) => prev.slots[k].id === entry.targetId);
+    if (slotKey) {
+      return {
+        ...prev,
+        unverified: remaining,
+        slots: {
+          ...prev.slots,
+          [slotKey]: userUnclearItem(prev.slots[slotKey].id),
+        },
+      };
+    }
+  }
+
+  return {
+    ...prev,
+    unverified: remaining,
+    otherRequirements: [
+      ...prev.otherRequirements,
+      {
+        label: entry.label,
+        ...userUnclearItem(`req-user-${entry.id}`),
+      },
+    ],
+  };
+}
+
+export function App({
+  initialSample = "b-before",
+  initialShowIntake = false,
+  initialTier = "free",
+}: {
+  initialSample?: SampleKey;
+  initialShowIntake?: boolean;
+  initialTier?: "free" | "paid";
+}) {
+  const [sampleKey, setSampleKey] = useState<SampleKey | null>(initialSample);
+  const [customState, setCustomState] = useState<ProjectState | null>(null);
+  const [showIntake, setShowIntake] = useState(initialShowIntake);
+  const [tier, setTier] = useState<"free" | "paid">(initialTier);
   const [selected, setSelected] = useState<SelectedControl>({ kind: "home" });
   const [detailHighlight, setDetailHighlight] = useState<{
     id: string;
@@ -27,14 +132,45 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
   const [mobileTab, setMobileTab] = useState<"skeleton" | "original">("skeleton");
   const [scrollRequestId, setScrollRequestId] = useState(0);
 
-  const state = SAMPLE_STATES[sampleKey];
+  useEffect(() => {
+    let active = true;
+    void checkHealth().then((info) => {
+      if (active && info) {
+        setTier(info.tier);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const state = customState ?? SAMPLE_STATES[sampleKey ?? "b-before"];
+  const isSyntheticSample = sampleKey !== null && customState === null;
   const counts = countStatuses(state);
 
   const switchSample = (next: SampleKey) => {
     setSampleKey(next);
+    setCustomState(null);
+    setShowIntake(false);
     setSelected({ kind: "home" });
     setDetailHighlight(null);
     setMobileTab("skeleton");
+  };
+
+  const handleExtracted = (nextState: ProjectState) => {
+    setSampleKey(null);
+    setCustomState(nextState);
+    setShowIntake(false);
+    setSelected({ kind: "home" });
+    setDetailHighlight(null);
+    setMobileTab("skeleton");
+  };
+
+  const handleAddUnverified = (entry: UnverifiedItem) => {
+    setSampleKey(null);
+    setCustomState((prev) =>
+      addUnverifiedAsUserMarked(prev ?? state, entry),
+    );
   };
 
   const handleSelectControl = (control: SelectedControl) => {
@@ -72,7 +208,6 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
     void evidences;
   };
 
-  // Determine which evidence ranges are highlighted in the Original panel.
   let activeEvidences: Evidence[] = [];
   let activeLabel: string | null = null;
 
@@ -115,10 +250,22 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                aria-pressed={sampleKey === "a"}
+                aria-pressed={showIntake}
+                onClick={() => setShowIntake((v) => !v)}
+                className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                  showIntake
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-400 bg-white text-slate-900 hover:bg-slate-100"
+                }`}
+              >
+                Paste a request
+              </button>
+              <button
+                type="button"
+                aria-pressed={isSyntheticSample && sampleKey === "a"}
                 onClick={() => switchSample("a")}
                 className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  sampleKey === "a"
+                  isSyntheticSample && sampleKey === "a"
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
                 }`}
@@ -127,17 +274,21 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
               </button>
               <button
                 type="button"
-                aria-pressed={sampleKey === "b-before" || sampleKey === "b-after"}
+                aria-pressed={
+                  isSyntheticSample &&
+                  (sampleKey === "b-before" || sampleKey === "b-after")
+                }
                 onClick={() => switchSample("b-before")}
                 className={`rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
-                  sampleKey === "b-before" || sampleKey === "b-after"
+                  isSyntheticSample &&
+                  (sampleKey === "b-before" || sampleKey === "b-after")
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
                 }`}
               >
                 Try sample B
               </button>
-              {sampleKey === "b-before" ? (
+              {isSyntheticSample && sampleKey === "b-before" ? (
                 <button
                   type="button"
                   onClick={() => switchSample("b-after")}
@@ -153,19 +304,30 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
             <p data-testid="status-counts" className="font-semibold text-slate-900">
               {formatStatusCounts(counts)}
             </p>
-            <span className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-              Synthetic sample, not a real client
-            </span>
+            {isSyntheticSample ? (
+              <span className="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                Synthetic sample, not a real client
+              </span>
+            ) : null}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-5">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+        {showIntake ? (
+          <IntakePanel
+            tier={tier}
+            onExtracted={handleExtracted}
+            onLoadSampleA={() => switchSample("a")}
+            onLoadSampleB={() => switchSample("b-before")}
+          />
+        ) : null}
+
         {/* Mobile tab toggle (lg+ shows both columns side by side) */}
         <div
           role="group"
           aria-label="View switch"
-          className="mb-4 flex gap-2 lg:hidden"
+          className="flex gap-2 lg:hidden"
         >
           <button
             type="button"
@@ -224,6 +386,11 @@ export function App({ initialSample = "b-before" }: { initialSample?: SampleKey 
               activeHighlightId={detailHighlight?.id ?? null}
               onHighlightItem={handleHighlightDetail}
               onSeeInOriginal={handleSeeInOriginal}
+            />
+
+            <UnverifiedTray
+              items={state.unverified}
+              onAddAsUserMarked={handleAddUnverified}
             />
           </div>
         </div>
