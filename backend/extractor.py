@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Protocol
 
 from pydantic import ValidationError
@@ -84,11 +85,17 @@ class GeminiExtractor:
     def _get_client(self):
         if self._client is None:
             from google import genai
+            from google.genai import types
 
-            self._client = genai.Client()
+            # Turn off SDK internal retries so one extraction has bounded attempts/time.
+            self._client = genai.Client(
+                http_options=types.HttpOptions(
+                    retry_options=types.HttpRetryOptions(attempts=1)
+                )
+            )
         return self._client
 
-    def _call_once(self, payload_json: str) -> str:
+    def _call_once(self, payload_json: str, timeout: float) -> str:
         import httpx2
 
         client = self._get_client()
@@ -104,15 +111,18 @@ class GeminiExtractor:
                 input=payload_json,
                 response_format=response_format,
                 store=False,
-                timeout=self.timeout_seconds,
+                timeout=timeout,
             )
         except httpx2.TimeoutException as exc:
             raise ExtractionTimeoutError("Extraction request timed out.") from exc
         except TimeoutError as exc:
             raise ExtractionTimeoutError("Extraction request timed out.") from exc
         except Exception as exc:
+            exc_name = exc.__class__.__name__
+            if "Timeout" in exc_name:
+                raise ExtractionTimeoutError("Extraction request timed out.") from exc
             status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-            if status_code == 429 or "RESOURCE_EXHAUSTED" in exc.__class__.__name__.upper():
+            if status_code == 429 or "RESOURCE_EXHAUSTED" in exc_name.upper():
                 raise ExtractionQuotaError("Model quota reached.") from exc
             raise ExtractionError("Upstream extraction failed.") from exc
 
@@ -123,11 +133,15 @@ class GeminiExtractor:
 
     def extract(self, messages: list[Message]) -> ExtractionDraft:
         payload_json = _build_client_payload(messages)
+        deadline = time.monotonic() + self.timeout_seconds
         last_error: Exception | None = None
 
-        # Retry once on schema validation failure (§6). Never return partial output.
+        # Retry once on schema validation failure (§6) within one shared deadline.
         for _attempt in range(2):
-            raw_text = self._call_once(payload_json)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ExtractionTimeoutError("Extraction request timed out.") from last_error
+            raw_text = self._call_once(payload_json, timeout=remaining)
             try:
                 return ExtractionDraft.model_validate_json(raw_text)
             except (ValidationError, ExtractionSchemaError, ValueError) as exc:

@@ -5,9 +5,12 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
+from google import genai as real_genai
 
 from backend.extractor import (
     EXTRACTION_TIMEOUT_SECONDS,
+    ExtractionError,
+    ExtractionQuotaError,
     ExtractionSchemaError,
     ExtractionTimeoutError,
     GeminiExtractor,
@@ -65,7 +68,7 @@ def test_gemini_extractor_uses_store_false_and_excludes_other_messages() -> None
     assert call["store"] is False
     assert call["model"] == "gemini-3.5-flash-lite"
     assert call["system_instruction"] == EXTRACTOR_SYSTEM_PROMPT
-    assert call["timeout"] == EXTRACTION_TIMEOUT_SECONDS
+    assert 0 < call["timeout"] <= EXTRACTION_TIMEOUT_SECONDS
     assert "temperature" not in call
     assert "top_p" not in call
     assert "top_k" not in call
@@ -95,3 +98,80 @@ def test_gemini_extractor_maps_timeout() -> None:
     ext = GeminiExtractor(client=SimpleNamespace(interactions=rec))
     with pytest.raises(ExtractionTimeoutError):
         ext.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+
+
+def test_gemini_extractor_shares_one_30s_deadline_across_schema_retry(monkeypatch) -> None:
+    now = [100.0]
+
+    def fake_monotonic() -> float:
+        return now[0]
+
+    monkeypatch.setattr("backend.extractor.time.monotonic", fake_monotonic)
+
+    class _ClockAdvancingInteractions:
+        def __init__(self, advances, outputs):
+            self.advances = list(advances)
+            self.outputs = list(outputs)
+            self.timeouts: list[float] = []
+
+        def create(self, **kwargs):
+            self.timeouts.append(kwargs["timeout"])
+            now[0] += self.advances.pop(0)
+            return SimpleNamespace(output_text=self.outputs.pop(0))
+
+    # Case A: attempt 1 takes 12s and fails schema -> attempt 2 receives remaining 18s.
+    rec1 = _ClockAdvancingInteractions([12.0, 2.0], ["{bad", _valid_draft_json()])
+    ext1 = GeminiExtractor(client=SimpleNamespace(interactions=rec1), timeout_seconds=30.0)
+    ext1.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+    assert rec1.timeouts == [pytest.approx(30.0), pytest.approx(18.0)]
+
+    # Case B: attempt 1 consumes full 30s and fails schema -> NO second attempt started.
+    now[0] = 200.0
+    rec2 = _ClockAdvancingInteractions([30.5], ["{bad"])
+    ext2 = GeminiExtractor(client=SimpleNamespace(interactions=rec2), timeout_seconds=30.0)
+    with pytest.raises(ExtractionTimeoutError):
+        ext2.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+    assert len(rec2.timeouts) == 1
+
+
+@pytest.mark.parametrize(
+    ("case_name", "expected_exc"),
+    [
+        ("429", ExtractionQuotaError),
+        ("500", ExtractionError),
+        ("timeout", ExtractionTimeoutError),
+    ],
+)
+def test_interactions_transport_makes_exactly_one_request(
+    monkeypatch,
+    case_name: str,
+    expected_exc: type[Exception],
+) -> None:
+    """Prove at the HTTP transport level that GeminiExtractor disables SDK retries."""
+    http_calls: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        http_calls.append(request)
+        if case_name == "429":
+            return httpx2.Response(429, json={"error": {"message": "quota exceeded"}})
+        if case_name == "500":
+            return httpx2.Response(500, json={"error": {"message": "internal error"}})
+        raise httpx2.ReadTimeout("timed out", request=request)
+
+    mock_http_client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    orig_client_cls = real_genai.Client
+
+    def wrapped_client(*args, **kwargs):
+        # Preserve the exact http_options (including retry_options) built by GeminiExtractor._get_client().
+        http_options = kwargs.get("http_options")
+        assert http_options is not None
+        updated = http_options.model_copy(update={"httpx_client": mock_http_client})
+        return orig_client_cls(*args, api_key="dummy-test-key", http_options=updated)
+
+    monkeypatch.setattr(real_genai, "Client", wrapped_client)
+
+    ext = GeminiExtractor(model="gemini-3.5-flash-lite")
+    with pytest.raises(expected_exc):
+        ext.extract([Message(id="m1", kind="request", **{"from": "client"}, text="Need a site.")])
+
+    assert len(http_calls) == 1
