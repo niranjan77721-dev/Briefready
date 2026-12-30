@@ -88,6 +88,59 @@ describe("IntakePanel", () => {
     expect(box).toHaveValue("Need a salon booking website.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
+
+  it("updates character counter and enforces 6000-character limit", () => {
+    render(
+      <IntakePanel
+        tier="free"
+        onExtracted={vi.fn()}
+        onLoadSampleA={vi.fn()}
+        onLoadSampleB={vi.fn()}
+      />,
+    );
+    const box = screen.getByLabelText("Client request text");
+    fireEvent.change(box, { target: { value: "a".repeat(6500) } });
+    expect(screen.getByTestId("char-counter")).toHaveTextContent("6000 / 6000 characters");
+    expect((box as HTMLTextAreaElement).value.length).toBe(6000);
+  });
+
+  it("disables Analyse while in flight and prevents double submission", async () => {
+    let resolveFetch!: (value: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    render(
+      <IntakePanel
+        tier="free"
+        onExtracted={vi.fn()}
+        onLoadSampleA={vi.fn()}
+        onLoadSampleB={vi.fn()}
+      />,
+    );
+    const box = screen.getByLabelText("Client request text");
+    fireEvent.change(box, { target: { value: "Need a salon booking website." } });
+    const btn = screen.getByRole("button", { name: "Analyse" });
+    fireEvent.click(btn);
+
+    const busyBtn = screen.getByRole("button", { name: "Analysing..." });
+    expect(busyBtn).toBeDisabled();
+    fireEvent.click(busyBtn);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveFetch(
+      new Response(JSON.stringify({ supported: false, message: "Unsupported" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Unsupported");
+    });
+  });
 });
 
 describe("UnverifiedTray", () => {

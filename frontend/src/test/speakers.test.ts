@@ -2,10 +2,28 @@ import { describe, expect, it } from "vitest";
 import { buildMessagesFromPaste, parsePastedText } from "../lib/speakers";
 
 describe("parsePastedText & buildMessagesFromPaste", () => {
-  it("detects WhatsApp bracket and dash speaker lines and splits client vs other", () => {
+  it("detects WhatsApp bracket speaker lines and splits client vs other", () => {
     const raw = [
       "[12/12/26, 10:00] Me: Do you want online payment?",
       "[12/12/26, 10:02] Maya: No, just a booking form.",
+    ].join("\n");
+    const parsed = parsePastedText(raw, false);
+    expect(parsed.speakers).toEqual(["Me", "Maya"]);
+
+    const msgs = buildMessagesFromPaste(parsed, {
+      clientSpeaker: "Maya",
+      allFromClient: false,
+    });
+    expect(msgs).toEqual([
+      { id: "m1", kind: "request", from: "other", text: "Do you want online payment?" },
+      { id: "m2", kind: "request", from: "client", text: "No, just a booking form." },
+    ]);
+  });
+
+  it("detects WhatsApp dash speaker lines and splits client vs other", () => {
+    const raw = [
+      "12/12/26, 10:00 - Me: Do you want online payment?",
+      "12/12/26, 10:02 - Maya: No, just a booking form.",
     ].join("\n");
     const parsed = parsePastedText(raw, false);
     expect(parsed.speakers).toEqual(["Me", "Maya"]);
