@@ -364,3 +364,81 @@ def test_sample_a_and_sample_b_before_reply_counts_through_gate() -> None:
     )
     state_b = gate_extraction(draft_b, [msg_b])
     assert _count_statuses(state_b) == (2, 2, 6)
+
+
+def test_failed_notes_record_target_list_in_target_id() -> None:
+    msg = _msg("We need a simple booking site without payments.")
+    draft = _base_draft(
+        vague_terms=[
+            Note(
+                label="clean",
+                claim=Claim(kind="vague", quote="super clean layout", message_id="m1"),
+                question="What does clean mean?",
+            )
+        ],
+        other_requirements=[
+            Note(
+                label="Analytics",
+                claim=Claim(kind="stated", quote="monthly analytics dashboard", message_id="m1"),
+                question="",
+            )
+        ],
+        exclusions=[
+            Note(
+                label="Payments",
+                claim=Claim(kind="stated", quote="never charge cards", message_id="m1"),
+                question="",
+            )
+        ],
+    )
+    state = gate_extraction(draft, [msg])
+    assert [(u.label, u.target, u.target_id, u.area) for u in state.unverified] == [
+        ("clean", "note", "vagueTerms", None),
+        ("Analytics", "note", "otherRequirements", None),
+        ("Payments", "note", "exclusions", None),
+    ]
+    assert state.vague_terms == []
+    assert state.other_requirements == []
+    assert state.exclusions == []
+
+
+def test_non_english_element_labels_get_unique_ids() -> None:
+    msg = _msg("नीचे खोज, फ़ीड और प्रोफ़ाइल बटन रखें।")
+    draft = _base_draft(
+        elements=[
+            ElementDraft(
+                label="खोज",
+                area="nav",
+                exists=Claim(kind="stated", quote="खोज", message_id="m1"),
+                opens=Claim(kind="absent", quote="", message_id=""),
+                exists_question="",
+                opens_question="खोज क्या दिखाए?",
+            ),
+            ElementDraft(
+                label="फ़ीड",
+                area="nav",
+                exists=Claim(kind="stated", quote="फ़ीड", message_id="m1"),
+                opens=Claim(kind="absent", quote="", message_id=""),
+                exists_question="",
+                opens_question="फ़ीड क्या दिखाए?",
+            ),
+            ElementDraft(
+                label="प्रोफ़ाइल",
+                area="nav",
+                exists=Claim(kind="stated", quote="प्रोफ़ाइल", message_id="m1"),
+                opens=Claim(kind="stated", quote="not in message", message_id="m1"),
+                exists_question="",
+                opens_question="प्रोफ़ाइल क्या दिखाए?",
+            ),
+        ]
+    )
+    state = gate_extraction(draft, [msg])
+    ids = [el.id for el in state.elements]
+    assert len(ids) == 3
+    assert len(set(ids)) == 3
+    assert len({el.exists.id for el in state.elements}) == 3
+    assert len({el.opens.id for el in state.elements}) == 3
+    # Failed opens unverified entry points at the third element's unique id
+    assert state.unverified[0].target == "screen"
+    assert state.unverified[0].target_id == state.elements[2].id
+

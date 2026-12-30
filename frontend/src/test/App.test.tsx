@@ -173,7 +173,7 @@ describe("BriefReady Review & Skeleton UI (Intake default per §10)", () => {
           id: "u-pay",
           label: "Online payment",
           target: "note",
-          targetId: null,
+          targetId: "otherRequirements",
           area: null,
           question: "Should online payment be included?",
         },
@@ -219,9 +219,194 @@ describe("BriefReady Review & Skeleton UI (Intake default per §10)", () => {
       "1 confirmed, 3 unclear, 4 missing",
     );
     const details = screen.getByRole("region", { name: "Project details" });
-    const addedHeading = within(details).getByText("Online payment");
+    const otherReqHeading = within(details).getByRole("heading", { name: "Other requirements" });
+    const otherReqSection = otherReqHeading.closest("div")!;
+    const addedHeading = within(otherReqSection).getByText("Online payment");
     const addedRow = addedHeading.closest("li")!;
     expect(addedRow).toHaveTextContent("Unclear · Marked by you");
     expect(within(addedRow).queryByRole("button", { name: "See in original" })).not.toBeInTheDocument();
   });
+
+  it("keeps a failed exclusion in Exclusions and does not add it as a requirement", async () => {
+    const stateWithExclusion: ProjectState = {
+      ...(structuredClone(sampleAJson) as ProjectState),
+      unverified: [
+        {
+          id: "u-excl",
+          label: "Payments",
+          target: "note",
+          targetId: "exclusions",
+          area: null,
+          question: "Should payments be excluded?",
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/health")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", tier: "free", model: "gemini-3.5-flash-lite" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ supported: true, state: stateWithExclusion }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Client request text"), {
+      target: { value: "Need a modern booking website for my salon ASAP." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyse" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("unverified-tray")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add as Marked by you" }));
+
+    expect(screen.queryByTestId("unverified-tray")).not.toBeInTheDocument();
+    // Exclusions are NOT counted (§18.3).
+    expect(screen.getByTestId("status-counts")).toHaveTextContent(
+      "1 confirmed, 2 unclear, 4 missing",
+    );
+    const details = screen.getByRole("region", { name: "Project details" });
+    const otherReqSection = within(details).getByRole("heading", { name: "Other requirements" }).closest("div")!;
+    const exclusionsSection = within(details).getByRole("heading", { name: "Exclusions" }).closest("div")!;
+    expect(within(otherReqSection).queryByText("Payments")).not.toBeInTheDocument();
+    const addedRow = within(exclusionsSection).getByText("Payments").closest("li")!;
+    expect(addedRow).toHaveTextContent("Unclear · Marked by you");
+    expect(within(addedRow).queryByRole("button", { name: "See in original" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a failed vague term in Vague words and not Other requirements", async () => {
+    const stateWithVague: ProjectState = {
+      ...(structuredClone(sampleAJson) as ProjectState),
+      unverified: [
+        {
+          id: "u-vague",
+          label: "clean",
+          target: "note",
+          targetId: "vagueTerms",
+          area: null,
+          question: "What does clean mean?",
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/health")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", tier: "free", model: "gemini-3.5-flash-lite" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ supported: true, state: stateWithVague }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Client request text"), {
+      target: { value: "Need a modern booking website for my salon ASAP." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyse" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("unverified-tray")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add as Marked by you" }));
+
+    expect(screen.queryByTestId("unverified-tray")).not.toBeInTheDocument();
+    expect(screen.getByTestId("status-counts")).toHaveTextContent(
+      "1 confirmed, 3 unclear, 4 missing",
+    );
+    const details = screen.getByRole("region", { name: "Project details" });
+    const otherReqSection = within(details).getByRole("heading", { name: "Other requirements" }).closest("div")!;
+    const vagueSection = within(details).getByRole("heading", { name: "Vague words" }).closest("div")!;
+    expect(within(otherReqSection).queryByText("clean")).not.toBeInTheDocument();
+    const addedRow = within(vagueSection).getByText("clean").closest("li")!;
+    expect(addedRow).toHaveTextContent("Unclear · Marked by you");
+  });
+
+  it("does not add a note with missing or unknown targetId as a requirement", async () => {
+    const stateWithUnknownNotes: ProjectState = {
+      ...(structuredClone(sampleAJson) as ProjectState),
+      unverified: [
+        {
+          id: "u-null",
+          label: "Mystery null",
+          target: "note",
+          targetId: null,
+          area: null,
+          question: "Where does this belong?",
+        },
+        {
+          id: "u-unknown",
+          label: "Mystery unknown",
+          target: "note",
+          targetId: "somethingElse",
+          area: null,
+          question: "Where does this belong?",
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/health")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", tier: "free", model: "gemini-3.5-flash-lite" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ supported: true, state: stateWithUnknownNotes }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Client request text"), {
+      target: { value: "Need a modern booking website for my salon ASAP." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyse" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("unverified-tray")).toBeInTheDocument();
+    });
+
+    const buttons = screen.getAllByRole("button", { name: "Add as Marked by you" });
+    for (const button of buttons) {
+      fireEvent.click(button);
+    }
+
+    expect(screen.getByTestId("status-counts")).toHaveTextContent(
+      "1 confirmed, 2 unclear, 4 missing",
+    );
+    const details = screen.getByRole("region", { name: "Project details" });
+    const otherReqSection = within(details).getByRole("heading", { name: "Other requirements" }).closest("div")!;
+    expect(within(otherReqSection).queryByText("Mystery null")).not.toBeInTheDocument();
+    expect(within(otherReqSection).queryByText("Mystery unknown")).not.toBeInTheDocument();
+    // Both stay in unverified tray rather than being dropped or misclassified
+    expect(within(screen.getByTestId("unverified-tray")).getByText("Mystery null")).toBeInTheDocument();
+    expect(within(screen.getByTestId("unverified-tray")).getByText("Mystery unknown")).toBeInTheDocument();
+  });
 });
+

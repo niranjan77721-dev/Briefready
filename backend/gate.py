@@ -191,6 +191,7 @@ def _gate_slot(
 def _gate_notes(
     *,
     prefix: str,
+    target_list: str,
     notes: list[Note],
     messages: list[Message],
     unverified: list[UnverifiedItem],
@@ -217,7 +218,7 @@ def _gate_notes(
                     id=f"unv-{len(unverified) + 1}",
                     label=label,
                     target="note",
-                    target_id=None,
+                    target_id=target_list,
                     area=None,
                     question=note.question.strip() or fallback,
                 )
@@ -237,9 +238,23 @@ def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectS
     for draft_el in draft.elements:
         label = _clamp_label(draft_el.label)
         key = (label.casefold(), draft_el.area)
-        el_id = f"el-{_slugify(label)}"
-        if el_id in {e.id for e in elements_by_key.values()} and key not in elements_by_key:
-            el_id = f"el-{draft_el.area}-{_slugify(label)}"
+        if key in elements_by_key:
+            el_id = elements_by_key[key].id
+        else:
+            used_ids = {e.id for e in elements_by_key.values()}
+            slug = _slugify(label)
+            base_id = f"el-{slug}"
+            if base_id not in used_ids:
+                el_id = base_id
+            else:
+                area_id = f"el-{draft_el.area}-{slug}"
+                if area_id not in used_ids:
+                    el_id = area_id
+                else:
+                    suffix = 2
+                    while f"{area_id}-{suffix}" in used_ids:
+                        suffix += 1
+                    el_id = f"{area_id}-{suffix}"
 
         exists_fallback = f"Should there be a {label} control?"
         opens_fallback = f"What should {label} show?"
@@ -385,6 +400,7 @@ def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectS
 
     vague_terms = _gate_notes(
         prefix="vague",
+        target_list="vagueTerms",
         notes=draft.vague_terms,
         messages=messages,
         unverified=unverified,
@@ -392,12 +408,14 @@ def gate_extraction(draft: ExtractionDraft, messages: list[Message]) -> ProjectS
     )
     other_requirements = _gate_notes(
         prefix="req",
+        target_list="otherRequirements",
         notes=draft.other_requirements,
         messages=messages,
         unverified=unverified,
     )
     exclusions = _gate_notes(
         prefix="excl",
+        target_list="exclusions",
         notes=draft.exclusions,
         messages=messages,
         unverified=unverified,

@@ -97,17 +97,51 @@ function addUnverifiedAsUserMarked(
     }
   }
 
-  return {
-    ...prev,
-    unverified: remaining,
-    otherRequirements: [
-      ...prev.otherRequirements,
-      {
-        label: entry.label,
-        ...userUnclearItem(`req-user-${entry.id}`),
-      },
-    ],
-  };
+  if (entry.target === "note") {
+    if (entry.targetId === "exclusions") {
+      return {
+        ...prev,
+        unverified: remaining,
+        exclusions: [
+          ...prev.exclusions,
+          {
+            label: entry.label,
+            ...userUnclearItem(`excl-user-${entry.id}`),
+          },
+        ],
+      };
+    }
+    if (entry.targetId === "vagueTerms") {
+      return {
+        ...prev,
+        unverified: remaining,
+        vagueTerms: [
+          ...prev.vagueTerms,
+          {
+            label: entry.label,
+            ...userUnclearItem(`vague-user-${entry.id}`),
+          },
+        ],
+      };
+    }
+    if (entry.targetId === "otherRequirements") {
+      return {
+        ...prev,
+        unverified: remaining,
+        otherRequirements: [
+          ...prev.otherRequirements,
+          {
+            label: entry.label,
+            ...userUnclearItem(`req-user-${entry.id}`),
+          },
+        ],
+      };
+    }
+    // Missing or unknown targetId: never misclassify as a requirement.
+    return prev;
+  }
+
+  return prev;
 }
 
 export function App({

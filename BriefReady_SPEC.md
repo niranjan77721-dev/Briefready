@@ -348,5 +348,7 @@ These decisions override earlier text where they differ.
     - Negation cues also include `dont`, `doesnt`, `didnt`, `wont`, `cant`, `isnt`, `arent`, `shouldn't`, `shouldnt`, `needn't`, `neednt`, `wouldn't`, `wouldnt`.
     - `has_negation_context` scans the **whole clause** before and after the quote (not a 40-character window), stopping at clause separators (`.`, `!`, `?`, `;`, `:`, `\n`, `but`, `however`, `although`).
 
-
-
+14. **`UnverifiedItem.targetId` for `target: "note"` and element ID uniqueness**
+    - For `target: "note"`, `targetId` identifies the originating list without changing the `UnverifiedItem` schema: `"vagueTerms"`, `"otherRequirements"`, or `"exclusions"`.
+    - When the user clicks **"Add as Marked by you"**, the note is added as `unclear` with `origin: "user"` and `evidence: null` to that matching list only. If `targetId` is missing (`null`) or unknown, the app does **not** add it as a requirement (leaves it in `unverified`).
+    - Distinct elements whose labels collapse to the same ASCII slug (for example, multiple non-English labels in the same area) receive unique numeric suffixes (`el-{area}-{slug}-2`, `-3`, ...). Duplicate `(label.casefold(), area)` entries still merge onto the existing element ID.
