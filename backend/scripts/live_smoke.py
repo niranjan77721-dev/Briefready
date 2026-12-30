@@ -75,14 +75,31 @@ def _has_feature(state: ProjectState, keywords: tuple[str, ...]) -> bool:
     return in_elements or in_reqs
 
 
+def _is_whole_message(quote: str, message_text: str) -> bool:
+    return quote.strip().rstrip(".!?").casefold() == message_text.strip().rstrip(".!?").casefold()
+
+
 def check_case_1(state: ProjectState) -> list[CheckResult]:
     vs = state.slots.visual_style
     dl = state.slots.deadline
+    msg_text = next((m.text for m in state.messages if m.id == "m1"), "")
     booking_confirmed = any(
         r.certainty == "confirmed"
         and r.evidence is not None
         and "booking website for my salon" in r.evidence.quote.casefold()
         for r in state.other_requirements
+    )
+    vs_ok = (
+        vs.certainty == "unclear"
+        and vs.evidence is not None
+        and "modern" in vs.evidence.quote.casefold()
+        and not _is_whole_message(vs.evidence.quote, msg_text)
+    )
+    dl_ok = (
+        dl.certainty == "unclear"
+        and dl.evidence is not None
+        and "asap" in dl.evidence.quote.casefold()
+        and not _is_whole_message(dl.evidence.quote, msg_text)
     )
     return [
         ("elements is empty", len(state.elements) == 0, str([e.label for e in state.elements])),
@@ -92,13 +109,13 @@ def check_case_1(state: ProjectState) -> list[CheckResult]:
             str([(r.label, r.certainty, r.text) for r in state.other_requirements]),
         ),
         (
-            "visualStyle is unclear with quote 'modern'",
-            vs.certainty == "unclear" and vs.evidence is not None and "modern" in vs.evidence.quote.casefold(),
+            "visualStyle is unclear with quote 'modern' (not whole message)",
+            vs_ok,
             f"{vs.certainty} / {vs.text!r}",
         ),
         (
-            "deadline is unclear with quote 'ASAP'",
-            dl.certainty == "unclear" and dl.evidence is not None and "asap" in dl.evidence.quote.casefold(),
+            "deadline is unclear with quote 'ASAP' (not whole message)",
+            dl_ok,
             f"{dl.certainty} / {dl.text!r}",
         ),
         ("pageCount is missing", state.slots.page_count.certainty == "missing", state.slots.page_count.certainty),

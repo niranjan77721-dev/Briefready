@@ -335,5 +335,9 @@ These decisions override earlier text where they differ.
     - **Exclusions rule:** An exclusion may be `confirmed` **only** if its quote contains a negation cue, or the same clause around it (before or after) does. Otherwise mark it `unclear` and ask the client to confirm.
     - **`minimatch` advisory:** Keep `minimatch@11.0.13` pinned (lint-time devDependency only, not in built app); revisit on 8 Jan 2027.
 
+11. **Shortest exact phrase in extractor prompt**
+    - Added to the extractor system prompt: `"Quote the shortest exact phrase that supports this one claim. Keep any not, don't, maybe or if that applies to it."`
+    - In `live_smoke.py`, Case 1 fails if the quote for `modern` (`visualStyle`) or `ASAP` (`deadline`) is the whole message.
+
 
 

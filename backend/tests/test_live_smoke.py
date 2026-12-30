@@ -97,3 +97,23 @@ def test_case_3_and_4_catch_unclear_payment_or_booking_leaks() -> None:
     ]
     r4 = dict((name, ok) for name, ok, _ in check_case_4(gate_extraction(draft_d, msgs_d)))
     assert r4["no payment element or requirement of any certainty"] is False
+
+
+def test_case_1_fails_when_modern_or_asap_quotes_whole_message() -> None:
+    full = "Need a modern booking website for my salon ASAP."
+    msgs_a = [_msg("m1", full)]
+    draft_a = _empty_draft()
+    draft_a.visual_style = Slot(claim=Claim(kind="vague", quote=full, message_id="m1"), question="Style?")
+    draft_a.deadline = Slot(claim=Claim(kind="vague", quote=full.rstrip("."), message_id="m1"), question="When?")
+    draft_a.other_requirements = [
+        Note(
+            label="Booking website",
+            claim=Claim(kind="stated", quote="booking website for my salon", message_id="m1"),
+            question="",
+        )
+    ]
+    results = dict((name, ok) for name, ok, _ in check_case_1(gate_extraction(draft_a, msgs_a)))
+    assert results["visualStyle is unclear with quote 'modern' (not whole message)"] is False
+    assert results["deadline is unclear with quote 'ASAP' (not whole message)"] is False
+    assert results["booking website for my salon is confirmed requirement"] is True
+
