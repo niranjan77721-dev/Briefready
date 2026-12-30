@@ -339,5 +339,10 @@ These decisions override earlier text where they differ.
     - Added to the extractor system prompt: `"Quote the shortest exact phrase that supports this one claim. Keep any not, don't, maybe or if that applies to it."`
     - In `live_smoke.py`, Case 1 fails if the quote for `modern` (`visualStyle`) or `ASAP` (`deadline`) is the whole message.
 
+12. **Additional general extractor prompt rules**
+    - The kind of website or app requested (for example `"a ... website"`) is an `other_requirement`, not an element. Elements are only buttons, bars or navigation the client mentions.
+    - `"opens"` is `stated` when the client says what it shows, even if finer details are not given.
+    - Words like `"simple"` belong in `vague_terms` only. Fill `visual_style` only when the client talks about how it should look.
+
 
 
